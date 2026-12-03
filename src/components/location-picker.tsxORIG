@@ -1,0 +1,325 @@
+
+import { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+} from 'react-native';
+
+import {
+  MapContainer,
+  TileLayer,
+  Circle,
+  CircleMarker,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet';
+
+
+
+type Location = {
+  latitude: number;
+  longitude: number;
+};
+
+type LocationPickerProps = {
+  initialLocation?: Location;
+  initialRadius?: number;
+  onLocationChange: (
+    location: Location & { radius: number }
+  ) => void;
+};
+
+const DEFAULT_LOCATION: Location = {
+  latitude: 13.7563,
+  longitude: 100.5018,
+};
+
+const MIN_RADIUS = 100;
+const MAX_RADIUS = 5000;
+const DEFAULT_RADIUS = 1000;
+
+function MapController({
+  location,
+}: {
+  location: Location;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    map.setView(
+      [location.latitude, location.longitude],
+      map.getZoom()
+    );
+  }, [location, map]);
+
+  return null;
+}
+
+function MapClickHandler({
+  onSelect,
+}: {
+  onSelect: (location: Location) => void;
+}) {
+  useMapEvents({
+    click(event) {
+      onSelect({
+        latitude: event.latlng.lat,
+        longitude: event.latlng.lng,
+      });
+    },
+  });
+
+  return null;
+}
+
+export default function LocationPicker({
+  initialLocation,
+  initialRadius = DEFAULT_RADIUS,
+  onLocationChange,
+}: LocationPickerProps) {
+  const [location, setLocation] = useState<Location>(
+    initialLocation ?? DEFAULT_LOCATION
+  );
+
+  const [radius, setRadius] = useState(initialRadius);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  function updateLocation(newLocation: Location) {
+    setLocation(newLocation);
+
+    onLocationChange({
+      ...newLocation,
+      radius,
+    });
+  }
+
+  function updateRadius(newRadius: number) {
+    setRadius(newRadius);
+
+    onLocationChange({
+      ...location,
+      radius: newRadius,
+    });
+  }
+
+  function getCurrentLocation() {
+    if (!navigator.geolocation) {
+      setError('Geolocation is not supported by this browser.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        updateLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+
+        setLoading(false);
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      }
+    );
+  }
+
+  // Request device location on initial mount.
+  useEffect(() => {
+    if (!initialLocation) {
+      getCurrentLocation();
+    }
+    // Initial location acquisition only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.title}>
+          Select Location
+        </Text>
+
+        <Pressable
+          style={styles.locationButton}
+          onPress={getCurrentLocation}
+          disabled={loading}
+        >
+          <Text style={styles.buttonText}>
+            {loading ? 'Locating...' : 'Use my location'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {error ? (
+        <Text style={styles.error}>{error}</Text>
+      ) : null}
+
+      <View style={styles.mapContainer}>
+        <MapContainer
+          center={[
+            location.latitude,
+            location.longitude,
+          ]}
+          zoom={14}
+          style={styles.map}
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+
+          <MapController location={location} />
+
+          <MapClickHandler
+            onSelect={updateLocation}
+          />
+
+          <Circle
+            center={[
+              location.latitude,
+              location.longitude,
+            ]}
+            radius={radius}
+            pathOptions={{
+              color: '#2563eb',
+              fillColor: '#3b82f6',
+              fillOpacity: 0.2,
+            }}
+          />
+
+          <CircleMarker
+            center={[
+              location.latitude,
+              location.longitude,
+            ]}
+            radius={7}
+            pathOptions={{
+              color: '#ffffff',
+              fillColor: '#2563eb',
+              fillOpacity: 1,
+              weight: 2,
+            }}
+          />
+        </MapContainer>
+      </View>
+
+      <Text style={styles.instruction}>
+        Click anywhere on the map to change the location.
+      </Text>
+
+      <View style={styles.radiusContainer}>
+        <Text style={styles.radiusTitle}>
+          Search Radius
+        </Text>
+
+        <Text style={styles.radiusValue}>
+          {radius >= 1000
+            ? `${(radius / 1000).toFixed(1)} km`
+            : `${radius} m`}
+        </Text>
+
+        <input
+          type="range"
+          min={MIN_RADIUS}
+          max={MAX_RADIUS}
+          step={100}
+          value={radius}
+          onChange={(event) =>
+            updateRadius(Number(event.target.value))
+          }
+          style={{ width: '100%' }}
+        />
+
+        <View style={styles.radiusLabels}>
+          <Text>100 m</Text>
+          <Text>5 km</Text>
+        </View>
+      </View>
+
+      <View style={styles.coordinates}>
+        <Text>
+          Latitude: {location.latitude.toFixed(6)}
+        </Text>
+        <Text>
+          Longitude: {location.longitude.toFixed(6)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    width: '100%',
+    gap: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  locationButton: {
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  buttonText: {
+    color: '#ffffff',
+    fontWeight: '500',
+  },
+  error: {
+    color: '#dc2626',
+  },
+  mapContainer: {
+    height: 350,
+    width: '100%',
+    overflow: 'hidden',
+    borderRadius: 10,
+  },
+  map: {
+    height: '100%',
+    width: '100%',
+  },
+  instruction: {
+    color: '#666666',
+    fontSize: 13,
+  },
+  radiusContainer: {
+    gap: 8,
+  },
+  radiusTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  radiusValue: {
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  radiusLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  coordinates: {
+    gap: 4,
+    padding: 10,
+    backgroundColor: '#eeeeee',
+    borderRadius: 6,
+  },
+});
